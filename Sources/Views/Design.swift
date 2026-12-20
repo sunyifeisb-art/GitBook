@@ -422,6 +422,7 @@ struct ProjectCard: View {
 
 struct Waterfall: View {
     let items: [Project]
+    var onAppear: (@MainActor (Project) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     // A single lazy axis keeps both columns of each group in the same scroll coordinate space.
     // Appending a page never rebalances an earlier group.
@@ -456,7 +457,9 @@ struct Waterfall: View {
     }
     private func column(_ group: [Project]) -> some View {
         VStack(spacing: 7) {
-            ForEach(group) { ProjectCard(project: $0) }
+            ForEach(group) { project in
+                ProjectCard(project: project).onAppear { onAppear?(project) }
+            }
         }.frame(maxWidth: .infinity)
     }
 }

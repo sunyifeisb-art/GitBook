@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct GitBookApp: App {
@@ -95,6 +96,7 @@ struct RootView: View {
                 }
             }
             .toolbarVisibility(.hidden, for: .navigationBar)
+            .background(SwipeBackEnabler())
             .navigationDestination(for: Project.self) { project in ProjectDetail(original: project) }
             .navigationDestination(for: Screen.self) { screen in
                 switch screen {
@@ -247,5 +249,54 @@ struct PageBar<Title: View>: View {
                     width: 44, height: 44).contentShape(.circle)
             }.glassButton(.circle).accessibilityLabel("搜索")
         }.padding(.horizontal, 6).foregroundStyle(Color.primary).frame(minHeight: 46)
+    }
+}
+
+/// 自定义导航栏/隐藏系统导航栏后，UIKit 会禁用边缘返回手势；这里把它重新打开，并只在有上一页时生效。
+struct SwipeBackEnabler: UIViewControllerRepresentable {
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIViewController(context: Context) -> Probe { Probe(coordinator: context.coordinator) }
+    func updateUIViewController(_ uiViewController: Probe, context: Context) {
+        uiViewController.coordinator.attach(to: uiViewController)
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var navigationController: UINavigationController?
+
+        func attach(to controller: UIViewController?) {
+            var current = controller
+            while let c = current {
+                if let nav = c.navigationController ?? (c as? UINavigationController) {
+                    navigationController = nav
+                    if let gesture = nav.interactivePopGestureRecognizer {
+                        gesture.isEnabled = true
+                        gesture.delegate = self
+                    }
+                    return
+                }
+                current = c.parent
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+    }
+
+    final class Probe: UIViewController {
+        let coordinator: Coordinator
+        init(coordinator: Coordinator) {
+            self.coordinator = coordinator
+            super.init(nibName: nil, bundle: nil)
+        }
+        required init?(coder: NSCoder) { nil }
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            coordinator.attach(to: self)
+        }
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            coordinator.attach(to: self)
+        }
     }
 }

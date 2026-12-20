@@ -123,7 +123,10 @@ struct LibraryData: Codable {
         return profile
     }
 
-    func score(_ project: Project, profile: TasteProfile) -> Double {
+    func score(
+        _ project: Project, profile: TasteProfile, rotation: Int = 0, seen: [String: Double] = [:],
+        now: Date = Date()
+    ) -> Double {
         var score = 0.0
         if !Set(interests).isDisjoint(with: project.tags) { score += 12 }
         for tag in project.tags { score += profile.tags[tag, default: 0] }
@@ -138,9 +141,24 @@ struct LibraryData: Codable {
             score += min(1, log10(Double(max(stars, 0)) + 1) / 5) * 0.8
         }
         if history.contains(project.id) { score -= 0.6 }
-        // 固定微扰，分数相近的条目不会永远按同一顺序排列
-        score += Double(project.seed % 1000) / 1000 * 0.25
+        // 每次会话按轮换种子扰动，并让最近已曝光过的项目下沉，顺序不再固定
+        score += noise(project.id, rotation) * 0.8
+        if let stamp = seen[project.id] {
+            let hours = max(0, now.timeIntervalSince1970 - stamp) / 3600
+            let recency = max(0, 1 - hours / (14 * 24))
+            score -= recency * 5
+        }
         return score
+    }
+
+    /// 不依赖 Swift 随机哈希的稳定噪声，同一进程和跨进程结果一致。
+    private func noise(_ id: String, _ rotation: Int) -> Double {
+        var hash: UInt64 = 1469598103934665603
+        for byte in "\(id)|\(rotation)".utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 1099511628211
+        }
+        return Double(hash % 10_000) / 10_000
     }
 
     private func ageInDays(_ date: String) -> Double? {
@@ -155,10 +173,12 @@ struct LibraryData: Codable {
         return Date().timeIntervalSince(day) / 86400
     }
 
-    private func ranked(_ pool: [Project], _ profile: TasteProfile) -> [Project] {
+    private func ranked(
+        _ pool: [Project], _ profile: TasteProfile, rotation: Int, seen: [String: Double], now: Date
+    ) -> [Project] {
         pool.sorted { lhs, rhs in
-            let a = score(lhs, profile: profile)
-            let b = score(rhs, profile: profile)
+            let a = score(lhs, profile: profile, rotation: rotation, seen: seen, now: now)
+            let b = score(rhs, profile: profile, rotation: rotation, seen: seen, now: now)
             return a == b ? lhs.id < rhs.id : a > b
         }
     }
@@ -177,14 +197,16 @@ struct LibraryData: Codable {
         return result
     }
 
-    func suggestions(_ channel: String) -> [Project] {
+    func suggestions(
+        _ channel: String, rotation: Int = 0, seen: [String: Double] = [:], now: Date = Date()
+    ) -> [Project] {
         let pool = Story.projects.filter { !hidden.contains($0.id) }
         let profile = taste()
-        if channel != "推荐" { return ranked(pool.filter { $0.tags.contains(channel) }, profile) }
-        guard !interests.isEmpty || !liked.isEmpty || !saved.isEmpty || !starred.isEmpty || !notes.isEmpty
-            || !history.isEmpty
-        else { return pool }
-        return diversify(ranked(pool, profile))
+        if channel != "推荐" {
+            return ranked(
+                pool.filter { $0.tags.contains(channel) }, profile, rotation: rotation, seen: seen, now: now)
+        }
+        return diversify(ranked(pool, profile, rotation: rotation, seen: seen, now: now))
     }
 }
 
@@ -197,6 +219,7 @@ final class Library {
     private(set) var connectionID = UUID()
     private let fetchFollowing: @Sendable () async throws -> [Account]
     private let file: URL
+    private let isDefaultFile: Bool
     private var readFailed = false
     private(set) var changesID = UUID()
     func didChangeStar(_ project: Project, starred: Bool? = nil) {
@@ -222,15 +245,27 @@ final class Library {
         self.fetchFollowing = fetchFollowing
         let folder = URL.applicationSupportDirectory
         self.file = file ?? folder.appending(path: "library.json")
+        self.isDefaultFile = file == nil
         do {
             try FileManager.default.createDirectory(
                 at: self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: self.file.path) {
                 data = try JSONDecoder().decode(LibraryData.self, from: Data(contentsOf: self.file))
+            } else if isDefaultFile,
+                let backup = RecommendationVault.load(RecommendationBackup.self, account: "backup")
+            {
+                var restored = LibraryData()
+                restored.restoreRecommendation(backup)
+                data = restored
+                try? JSONEncoder().encode(restored).write(
+                    to: self.file, options: [.atomic, .completeFileProtection])
             }
         } catch {
             readFailed = true
             failure = "本地资料暂时无法读取。为保护原有内容，请解锁后重新打开应用。"
+        }
+        if isDefaultFile, !readFailed {
+            RecommendationBackupWriter.shared.schedule(data.recommendationBackup())
         }
     }
     @discardableResult
@@ -251,6 +286,7 @@ final class Library {
                 syncingFollowing = false
             }
             data = copy
+            if isDefaultFile { RecommendationBackupWriter.shared.schedule(copy.recommendationBackup()) }
             return true
         } catch {
             failure = "保存失败，请检查设备剩余空间。"
@@ -294,6 +330,7 @@ final class Results {
     private(set) var error: String?
     private(set) var more = false
     private var page = 0
+    @ObservationIgnored var onPageLoaded: (@MainActor (Int, Int) -> Void)?
     private var source = ""
     private var order = ""
     private var revision = UUID()
@@ -337,7 +374,10 @@ final class Results {
         self.pending = nil
         offset = 0
     }
-    func start(_ query: String, sort: String = "", immediately: Bool = true, keepPosition: Bool = false) async {
+    func start(
+        _ query: String, sort: String = "", immediately: Bool = true, keepPosition: Bool = false,
+        startPage: Int = 1
+    ) async {
         guard !Task.isCancelled else { return }
         let same = source == query && order == sort && !query.isEmpty
         if same && keepPosition {
@@ -361,7 +401,9 @@ final class Results {
         error = nil
         retryPage = nil
         loading = false
-        if (immediately || guardFirst) && !query.isEmpty { await load(1) }
+        // 同一查询的刷新仍回到第一页；新一轮推荐/频道流从上次离开的页继续。
+        let loadPage = same ? 1 : max(1, startPage)
+        if (immediately || guardFirst) && !query.isEmpty { await load(loadPage) }
     }
 
     func next() async {
@@ -371,6 +413,7 @@ final class Results {
 
     private func load(_ requested: Int) async {
         let tag = revision
+        let initial = items.isEmpty || requested == 1
         loading = true
         error = nil
         retryPage = nil
@@ -394,7 +437,7 @@ final class Results {
             let result = try await fetch(source, order, requested)
             guard tag == revision, !Task.isCancelled else { return }
             receivedFirstPage = true
-            if requested == 1 {
+            if initial {
                 // An empty refresh must not discard a previously loaded list or its cursor.
                 guard !result.isEmpty || items.isEmpty else { return }
                 lastCheck = clock()
@@ -417,6 +460,7 @@ final class Results {
             }
             page = requested
             more = result.count == 24 && page < 41
+            onPageLoaded?(requested, result.count)
         } catch {
             guard tag == revision, !Task.isCancelled else { return }
             receivedFirstPage = true

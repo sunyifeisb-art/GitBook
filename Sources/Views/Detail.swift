@@ -23,6 +23,11 @@ struct ProjectDetail: View {
         let local = (repo.story?.images ?? []).compactMap(Resources.url)
         return !local.isEmpty ? local : (pictures.isEmpty ? [repo.preview].compactMap { $0 } : pictures)
     }
+    /// 双击正文区域等同于点一次「喜欢」；已经喜欢过时不取消。
+    private func doubleTapLike() {
+        guard !liked else { return }
+        withAnimation(.snappy(duration: 0.25)) { library.like(repo) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,6 +44,8 @@ struct ProjectDetail: View {
                             Discussion(project: repo).id("discussion")
                         }.padding(.horizontal, 17).padding(.top, 17).padding(.bottom, 35)
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { doubleTapLike() }
                 }.refreshable {
                     await FetchPolicy.refresh {
                         await refresh()

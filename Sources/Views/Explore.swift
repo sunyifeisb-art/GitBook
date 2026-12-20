@@ -21,6 +21,8 @@ struct Home: View {
     private var key: String { mode + "|" + topic + library.connectionID.uuidString }
     private var results: Results { feeds.page(key) }
     @State private var shuffled: [Project]?
+    @State private var rotation = Int.random(in: 0..<100_000)
+    @State private var builtSelection = ""
     @State private var showInterests = false
     private var selection: String { key + "|" + library.data.interests.joined(separator: "|") }
     private var items: [Project] {
@@ -37,7 +39,10 @@ struct Home: View {
                 list = []
             }
         default:
-            list = ((shuffled ?? library.data.suggestions(topic)) + results.items).distinct()
+            list = (
+                (shuffled ?? library.data.suggestions(topic, rotation: rotation, seen: FeedMemory.shared.served()))
+                    + results.items
+            ).distinct()
         }
         return list.filter { !library.data.hidden.contains($0.id) }
     }
@@ -84,7 +89,15 @@ struct Home: View {
                                 )
                                 .font(.caption).foregroundStyle(.secondary).padding(.vertical, 7)
                             }
-                            Waterfall(items: items)
+                            Waterfall(items: items, onAppear: { project in
+                                guard mode == "发现" else { return }
+                                // 等首屏列表冻结后再记曝光，避免标记本身引发列表二次重排。
+                                Task { @MainActor in
+                                    try? await Task.sleep(for: .milliseconds(1500))
+                                    guard !Task.isCancelled else { return }
+                                    FeedMemory.shared.mark(project.id)
+                                }
+                            })
                             Pager(results: results)
                         }.padding(.bottom, 10)
                     }.scrollIndicators(.hidden)
@@ -150,7 +163,13 @@ struct Home: View {
     }
 
     private func reload(refresh: Bool = false) async {
-        shuffled = refresh ? library.data.suggestions(topic).shuffled() : nil
+        // 刷新、换频道/模式或兴趣画像变化时重建本地排序；后台自动刷新保持当前顺序不动。
+        if refresh || shuffled == nil || builtSelection != selection {
+            if refresh { rotation = Int.random(in: 0..<100_000) }
+            builtSelection = selection
+            shuffled = library.data.suggestions(
+                topic, rotation: rotation, seen: FeedMemory.shared.served(), now: .now)
+        }
         let isLatest = mode == "最新"
         let fresh = Date.now.addingTimeInterval(-7 * 86400).ISO8601Format().prefix(10)
         let recent = Date.now.addingTimeInterval(-30 * 86400).ISO8601Format().prefix(10)
@@ -166,9 +185,17 @@ struct Home: View {
             + (isLatest
                 ? "created:>\(recent) stars:>10 archived:false"
                 : "stars:>300 archived:false pushed:>\(fresh)")
+        let cursorKey = "\(mode)|\(topic)|\(library.data.interests.joined(separator: ","))"
+        let startPage = refresh ? 1 : FeedMemory.shared.cursor(for: cursorKey)
+        if refresh { FeedMemory.shared.setCursor(1, for: cursorKey) }
+        results.onPageLoaded = { page, count in
+            let next = (count == 24 && page < 41) ? page + 1 : 1
+            FeedMemory.shared.setCursor(next, for: cursorKey)
+        }
         await results.start(
             query, sort: "updated",
-            immediately: isLatest || refresh || library.data.suggestions(topic).count < 5, keepPosition: !refresh)
+            immediately: isLatest || refresh || (shuffled?.count ?? 0) < 5, keepPosition: !refresh,
+            startPage: startPage)
     }
 
     /// 每 5 分钟检查一次：未到 600 秒缓存期时直接跳过，到点后拉取首页并与当前列表比对，有新项目时显示顶部提示。
