@@ -86,7 +86,7 @@ struct ProjectDetail: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 15).frame(height: 44)
                     }.buttonStyle(.glass).buttonBorderShape(.capsule).accessibilityLabel("参与讨论")
-                    controls
+                    controls(scroll: scroll)
                     share
                 }.sensoryFeedback(.selection, trigger: saved).sensoryFeedback(.selection, trigger: liked)
             }.padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 6)
@@ -109,12 +109,12 @@ struct ProjectDetail: View {
                     .padding(.horizontal, 13).frame(height: 37)
                 label.background(Color.mist, in: .capsule)
             }.buttonStyle(.plain).padding(.trailing, 8)
-            controls
+            controls(scroll: scroll)
             share
         }.sensoryFeedback(.selection, trigger: saved).sensoryFeedback(.selection, trigger: liked)
     }
 
-    @ViewBuilder private var controls: some View {
+    @ViewBuilder private func controls(scroll: ScrollViewProxy) -> some View {
         IconButton(liked ? "heart.fill" : "heart", liked ? "取消喜欢" : "喜欢", size: 22) { library.like(repo) }
             .foregroundStyle(liked ? Color.pop : .primary)
         IconButton(saved ? "bookmark.fill" : "bookmark", saved ? "取消收藏" : "收藏", size: 21) {
