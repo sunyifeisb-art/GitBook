@@ -18,6 +18,7 @@
 		2BFF6040C5FD7F59E73AF8E1 /* WebLoginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C48BFB8F81AEBF96A33CFC38 /* WebLoginTests.swift */; };
 		43B0324A6AD31D9F148D1192 /* FollowingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 264B5FD2625121518DB6C98E /* FollowingTests.swift */; };
 		48D57FDC332B582F6FC73E0A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0C2CF51CCD6418829C92BAC8 /* PrivacyInfo.xcprivacy */; };
+		4E5F114E9276B62B0D081269 /* RecommendationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BBFB60480164CE65B25077E /* RecommendationStore.swift */; };
 		4F0AAB6F912431E3DD91D7B6 /* GitHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF3C6FB957A8FB305472D1FB /* GitHub.swift */; };
 		547EC8007BF5111CF23E2070 /* Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36AEC034564BFBFE8761A769 /* Profile.swift */; };
 		65C24776212BF245B081823E /* StoreShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A4C13D61414F343299D5DA /* StoreShots.swift */; };
@@ -70,6 +71,7 @@
 		11EA5BFD31FA5AC3C00C7A60 /* GitHubOAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubOAuth.swift; sourceTree = "<group>"; };
 		1379F92FDEF92054230C4259 /* GitHubLoginWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubLoginWindow.swift; sourceTree = "<group>"; };
 		16E4C752440B9AC9C60415C7 /* OAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OAuthTests.swift; sourceTree = "<group>"; };
+		1BBFB60480164CE65B25077E /* RecommendationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecommendationStore.swift; sourceTree = "<group>"; };
 		22477057D04B989C73B82BA3 /* FollowingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowingTests.swift; sourceTree = "<group>"; };
 		259476A2A5BD843A3305C579 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		264B5FD2625121518DB6C98E /* FollowingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowingTests.swift; sourceTree = "<group>"; };
@@ -156,6 +158,7 @@
 				6BF48074B269CAA5BD9EF4FB /* Library.swift */,
 				EB36D71B75FD312B49AED6B3 /* Models.swift */,
 				7C2FAFE67940D151B4FE3DF9 /* PaginationFixture.swift */,
+				1BBFB60480164CE65B25077E /* RecommendationStore.swift */,
 				F5F707A24135913C8127A86C /* ResponseCache.swift */,
 			);
 			path = Data;
@@ -266,7 +269,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					4B1F98758B68C9E61C4D22CC = {
 						ProvisioningStyle = Automatic;
@@ -388,6 +391,7 @@
 				A64AD0C9924252EF362C2B62 /* Models.swift in Sources */,
 				D9CC195238490BE6E329FDCC /* PaginationFixture.swift in Sources */,
 				547EC8007BF5111CF23E2070 /* Profile.swift in Sources */,
+				4E5F114E9276B62B0D081269 /* RecommendationStore.swift in Sources */,
 				983932E48FC64129B3F7CAEB /* Repository.swift in Sources */,
 				844E7A59C5155D8BB39A303D /* ResponseCache.swift in Sources */,
 				D74F0CF6B0BCEC3CDF0816FD /* Search.swift in Sources */,
@@ -481,7 +485,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -617,7 +621,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
