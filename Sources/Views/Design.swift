@@ -21,6 +21,24 @@ extension View {
             self
         }
     }
+
+    /// iOS 26 起使用官方玻璃按钮样式（交互按压、玻璃高光由系统绘制），旧系统退回 plain。
+    @ViewBuilder func glassButton(_ shape: ButtonBorderShape = .circle) -> some View {
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glass).buttonBorderShape(shape)
+        } else {
+            self.buttonStyle(.plain)
+        }
+    }
+
+    /// 主操作按钮：iOS 26 使用 glassProminent，旧系统维持 borderedProminent。
+    @ViewBuilder func glassProminentButton(_ shape: ButtonBorderShape = .capsule) -> some View {
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glassProminent).buttonBorderShape(shape)
+        } else {
+            self.buttonStyle(.borderedProminent).buttonBorderShape(shape)
+        }
+    }
 }
 
 actor Thumbnails {
@@ -133,7 +151,7 @@ struct IconButton: View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: size, weight: .medium))
                 .frame(width: 44, height: 44).contentShape(.rect)
-        }.buttonStyle(.plain).accessibilityLabel(label)
+        }.glassButton(.circle).accessibilityLabel(label)
     }
 }
 
@@ -179,7 +197,7 @@ struct Press: ButtonStyle {
 struct Segment: View {
     let options: [String]
     @Binding var selected: String
-    private var control: some View {
+    private var legacyControl: some View {
         HStack(spacing: 0) {
             ForEach(options, id: \.self) { name in
                 Button {
@@ -198,13 +216,15 @@ struct Segment: View {
         }.padding(3)
     }
     var body: some View {
-        Group {
-            if #available(iOS 26.0, *) {
-                control.glassEffect(.regular, in: .capsule)
-            } else {
-                control.background(Color.mist, in: .capsule)
-            }
-        }.padding(.horizontal, 13).padding(.vertical, 7)
+        if #available(iOS 26.0, *) {
+            Picker("", selection: $selected) {
+                ForEach(options, id: \.self) { Text($0).tag($0) }
+            }.pickerStyle(.segmented).labelsHidden()
+                .padding(.horizontal, 13).padding(.vertical, 7)
+        } else {
+            legacyControl.background(Color.mist, in: .capsule)
+                .padding(.horizontal, 13).padding(.vertical, 7)
+        }
     }
 }
 

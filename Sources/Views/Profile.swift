@@ -29,7 +29,7 @@ struct SavedPage: View {
                     } description: {
                         Text("连接账号后，可以查看你在 GitHub 上标星的仓库。")
                     } actions: {
-                        NavigationLink("连接 GitHub", value: Screen.account).buttonStyle(.borderedProminent)
+                        NavigationLink("连接 GitHub", value: Screen.account).glassProminentButton()
                     }.padding(.top, 95)
                 } else {
                     if items.isEmpty && !loading && error == nil {

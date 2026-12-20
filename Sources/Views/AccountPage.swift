@@ -95,16 +95,27 @@ struct AccountPage: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Label("网页登录", systemImage: "safari").font(.headline)
+                    Label(
+                        GitHubOAuth.live.hasWebLogin ? "网页登录" : "GitHub 登录",
+                        systemImage: GitHubOAuth.live.hasWebLogin ? "safari" : "key.horizontal"
+                    ).font(.headline)
                     Text("推荐").font(.caption.bold()).foregroundStyle(Color.pop)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Color.pop.opacity(0.1), in: .capsule)
                 }
-                Text("在系统窗口登录 GitHub，请核对授权应用名称和开发者。确认后自动返回，无需粘贴设备码。")
+                Text(
+                    GitHubOAuth.live.hasWebLogin
+                        ? "在系统窗口登录 GitHub，请核对授权应用名称和开发者。确认后自动返回，无需粘贴设备码。"
+                        : "获取一次性授权码，复制后在 GitHub 设备验证页确认，授权完成后自动返回。"
+                )
                     .font(.subheadline).lineSpacing(3)
                 primaryButton(account == nil ? "使用 GitHub 登录" : "重新授权 GitHub", symbol: "arrow.up.forward.app") {
                     disconnectFailure = nil
-                    login.startWeb(in: library)
+                    if GitHubOAuth.live.hasWebLogin {
+                        login.startWeb(in: library)
+                    } else {
+                        login.start(in: library)
+                    }
                 }.accessibilityIdentifier("web-login")
             }
             .padding(18).background(Color.paper, in: .rect(cornerRadius: 18))
@@ -127,7 +138,7 @@ struct AccountPage: View {
                     Button("获取一次性授权码") {
                         disconnectFailure = nil
                         login.start(in: library)
-                    }.frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.bordered)
+                    }.frame(maxWidth: .infinity, minHeight: 44).glassButton(.capsule)
                 }
             }.padding(.horizontal, 18).padding(.vertical, 6).background(Color.paper, in: .rect(cornerRadius: 18))
             Text("登录将读取关注列表。标星和回复需要公开仓库读写权限（public_repo），该权限也涵盖其他公开仓库写操作。凭据仅保存在本机钥匙串，支持自动续期。")
@@ -143,7 +154,7 @@ struct AccountPage: View {
     private func primaryButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 38).font(.headline)
-        }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+        }.glassProminentButton(.capsule)
     }
 
     @ViewBuilder

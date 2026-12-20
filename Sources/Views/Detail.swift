@@ -62,7 +62,6 @@ struct ProjectDetail: View {
     private var top: some View {
         HStack(spacing: 4) {
             IconButton("chevron.left", "返回", size: 19) { dismiss() }
-                .liquidGlass(Circle(), interactive: true)
             NavigationLink(value: Creator(project: repo)) {
                 HStack(spacing: 8) {
                     Avatar(project: repo, size: 30)
@@ -71,14 +70,26 @@ struct ProjectDetail: View {
             }.buttonStyle(.plain)
             Spacer(minLength: 1)
             FollowButton(project: repo)
-            share.liquidGlass(Circle(), interactive: true)
+            share
         }.padding(.trailing, 5).padding(.vertical, 3)
     }
 
     @ViewBuilder private func bottomArea(scroll: ScrollViewProxy) -> some View {
         if #available(iOS 26.0, *) {
-            actionRow(scroll: scroll).glassEffect(.regular, in: .capsule)
-                .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 6)
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button {
+                        withAnimation { scroll.scrollTo("discussion", anchor: .top) }
+                    } label: {
+                        Label("参与讨论…", systemImage: "pencil")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 15).frame(height: 44)
+                    }.buttonStyle(.glass).buttonBorderShape(.capsule).accessibilityLabel("参与讨论")
+                    controls
+                    share
+                }.sensoryFeedback(.selection, trigger: saved).sensoryFeedback(.selection, trigger: liked)
+            }.padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 6)
         } else {
             VStack(spacing: 0) {
                 Divider()
@@ -96,29 +107,30 @@ struct ProjectDetail: View {
                     .font(.subheadline).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 13).frame(height: 37)
-                if #available(iOS 26.0, *) {
-                    label
-                } else {
-                    label.background(Color.mist, in: .capsule)
-                }
+                label.background(Color.mist, in: .capsule)
             }.buttonStyle(.plain).padding(.trailing, 8)
-            IconButton(liked ? "heart.fill" : "heart", liked ? "取消喜欢" : "喜欢", size: 22) { library.like(repo) }
-                .foregroundStyle(liked ? Color.pop : .primary)
-            IconButton(saved ? "bookmark.fill" : "bookmark", saved ? "取消收藏" : "收藏", size: 21) {
-                library.save(repo)
-            }
-            .foregroundStyle(saved ? Color.pop : .primary)
-            IconButton("bubble.left", "查看讨论") {
-                withAnimation { scroll.scrollTo("discussion", anchor: .top) }
-            }
+            controls
             share
         }.sensoryFeedback(.selection, trigger: saved).sensoryFeedback(.selection, trigger: liked)
     }
+
+    @ViewBuilder private var controls: some View {
+        IconButton(liked ? "heart.fill" : "heart", liked ? "取消喜欢" : "喜欢", size: 22) { library.like(repo) }
+            .foregroundStyle(liked ? Color.pop : .primary)
+        IconButton(saved ? "bookmark.fill" : "bookmark", saved ? "取消收藏" : "收藏", size: 21) {
+            library.save(repo)
+        }
+        .foregroundStyle(saved ? Color.pop : .primary)
+        IconButton("bubble.left", "查看讨论") {
+            withAnimation { scroll.scrollTo("discussion", anchor: .top) }
+        }
+    }
+
     private var share: some View {
         ShareLink(item: repo.web, subject: Text(repo.name)) {
             Image(systemName: "square.and.arrow.up").font(.system(size: 20, weight: .medium))
                 .frame(width: 44, height: 44)
-        }.foregroundStyle(Color.primary).accessibilityLabel("分享项目")
+        }.foregroundStyle(Color.primary).glassButton(.circle).accessibilityLabel("分享项目")
     }
     @ViewBuilder private var intro: some View {
         Text(repo.story?.title ?? repo.name).font(.title3.bold()).lineSpacing(4).textSelection(.enabled)

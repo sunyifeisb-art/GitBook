@@ -146,7 +146,6 @@ struct Home: View {
                 }.padding(.horizontal, 15)
             }.scrollIndicators(.hidden)
             IconButton("plus", "管理频道", size: 18) { showInterests = true }
-                .background(Color.paper)
         }.padding(.top, 1)
     }
 

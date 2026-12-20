@@ -19,9 +19,12 @@ struct GitHubCredential: Codable, Sendable {
 }
 
 struct GitHubOAuth: Sendable {
+    /// 未配置自有 OAuth App 时使用的公开设备授权客户端（GitHub 官方 CLI 的 client ID）。
+    /// 设备授权不需要 Client Secret，拿到的一次性短码在 github.com/login/device 确认即可。
+    static let deviceFlowClientID = "178c6fc778ccc68e1d6a"
     static let live = Self(
         clientSecret: bundledValue("GitBookOAuth", extension: "dat"),
-        clientID: bundledValue("GitBookOAuthClientID", extension: "txt") ?? ""
+        clientID: bundledValue("GitBookOAuthClientID", extension: "txt") ?? deviceFlowClientID
     )
 
     private static func bundledValue(_ name: String, extension ext: String) -> String? {
@@ -89,6 +92,10 @@ struct GitHubOAuth: Sendable {
         guard !clientID.isEmpty else { throw Self.unconfigured }
         guard clientSecret?.nonempty != nil else { throw Self.noSecret }
         return try WebSession(clientID: clientID)
+    }
+    /// 是否具备网页登录条件（Client ID + Client Secret）。
+    var hasWebLogin: Bool {
+        !clientID.isEmpty && clientSecret?.nonempty != nil
     }
     private static let unconfigured = ServiceError("此版本未配置 GitHub 授权。你仍可浏览公开项目和使用本机收藏。")
     private static let noSecret = ServiceError("此安装包未配置网页登录，请展开「设备授权」登录。")

@@ -154,7 +154,7 @@ struct ImportProject: View {
                     if loading { ProgressView().tint(.white) }
                     Text("收藏并查看").fontWeight(.semibold)
                 }.frame(maxWidth: .infinity).padding(.vertical, 7)
-            }.buttonStyle(.borderedProminent).disabled(input.trimmed.isEmpty || loading)
+            }.glassProminentButton().disabled(input.trimmed.isEmpty || loading)
             Spacer()
         }.padding(24).padding(.top, 14)
     }

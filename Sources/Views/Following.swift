@@ -26,7 +26,7 @@ private struct ConnectFollowing: View {
                 .multilineTextAlignment(.center).frame(maxWidth: 276)
             NavigationLink(value: Screen.account) {
                 Text("去授权登录").font(.headline).padding(.horizontal, 24).padding(.vertical, 5)
-            }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).padding(.top, 10)
+            }.glassProminentButton(.capsule).padding(.top, 10)
         }.frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.top, 90)
     }
 }
@@ -168,7 +168,7 @@ struct FollowingTimeline: View {
                             } description: {
                                 Text("在 GitHub 关注作者，或在项目详情添加本机关注。")
                             } actions: {
-                                Button("去发现", action: discover).buttonStyle(.borderedProminent)
+                                Button("去发现", action: discover).glassProminentButton()
                             }.padding(.top, 90)
                         }
                     }
