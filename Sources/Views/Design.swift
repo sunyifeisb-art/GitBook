@@ -8,6 +8,21 @@ extension Color {
     static let ink = Color.primary
 }
 
+extension View {
+    /// iOS 26 起改用系统 Liquid Glass 材质；旧系统保持调用方原本的样式。
+    @ViewBuilder func liquidGlass<S: Shape>(_ shape: S, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            if interactive {
+                glassEffect(.regular.interactive(), in: shape)
+            } else {
+                glassEffect(.regular, in: shape)
+            }
+        } else {
+            self
+        }
+    }
+}
+
 actor Thumbnails {
     static let shared = Thumbnails()
     let cache = NSCache<NSString, UIImage>()
@@ -164,7 +179,7 @@ struct Press: ButtonStyle {
 struct Segment: View {
     let options: [String]
     @Binding var selected: String
-    var body: some View {
+    private var control: some View {
         HStack(spacing: 0) {
             ForEach(options, id: \.self) { name in
                 Button {
@@ -180,8 +195,16 @@ struct Segment: View {
                         }
                 }.buttonStyle(.plain).accessibilityAddTraits(selected == name ? .isSelected : [])
             }
-        }
-        .padding(3).background(Color.mist, in: .capsule).padding(.horizontal, 13).padding(.vertical, 7)
+        }.padding(3)
+    }
+    var body: some View {
+        Group {
+            if #available(iOS 26.0, *) {
+                control.glassEffect(.regular, in: .capsule)
+            } else {
+                control.background(Color.mist, in: .capsule)
+            }
+        }.padding(.horizontal, 13).padding(.vertical, 7)
     }
 }
 
@@ -368,6 +391,9 @@ struct ProjectCard: View {
         .contextMenu {
             Button(library.data.saved.contains(project.id) ? "移出收藏" : "收藏项目", systemImage: "bookmark") {
                 library.save(project)
+            }
+            Button("不感兴趣 · 减少此类推荐", systemImage: "hand.thumbsdown") {
+                library.uninterested(project)
             }
             ShareLink(item: project.web)
         }

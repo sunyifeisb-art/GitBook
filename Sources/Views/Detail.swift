@@ -45,28 +45,7 @@ struct ProjectDetail: View {
                         if !changing { await loadStar() }
                     }
                 }
-                Divider()
-                HStack(spacing: 0) {
-                    Button {
-                        withAnimation { scroll.scrollTo("discussion", anchor: .top) }
-                    } label: {
-                        Label("参与讨论…", systemImage: "pencil")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 13).frame(height: 37).background(Color.mist, in: .capsule)
-                    }.buttonStyle(.plain).padding(.trailing, 8)
-                    IconButton(liked ? "heart.fill" : "heart", liked ? "取消喜欢" : "喜欢", size: 22) { library.like(repo) }
-                        .foregroundStyle(liked ? Color.pop : .primary)
-                    IconButton(saved ? "bookmark.fill" : "bookmark", saved ? "取消收藏" : "收藏", size: 21) {
-                        library.save(repo)
-                    }
-                    .foregroundStyle(saved ? Color.pop : .primary)
-                    IconButton("bubble.left", "查看讨论") {
-                        withAnimation { scroll.scrollTo("discussion", anchor: .top) }
-                    }
-                    share
-                }.padding(.leading, 15).padding(.trailing, 7).padding(.vertical, 6)
-                    .sensoryFeedback(.selection, trigger: saved).sensoryFeedback(.selection, trigger: liked)
+                .safeAreaInset(edge: .bottom, spacing: 0) { bottomArea(scroll: scroll) }
             }
         }.toolbarVisibility(.hidden, for: .navigationBar)
             .task {
@@ -83,6 +62,7 @@ struct ProjectDetail: View {
     private var top: some View {
         HStack(spacing: 4) {
             IconButton("chevron.left", "返回", size: 19) { dismiss() }
+                .liquidGlass(Circle(), interactive: true)
             NavigationLink(value: Creator(project: repo)) {
                 HStack(spacing: 8) {
                     Avatar(project: repo, size: 30)
@@ -91,8 +71,48 @@ struct ProjectDetail: View {
             }.buttonStyle(.plain)
             Spacer(minLength: 1)
             FollowButton(project: repo)
-            share
+            share.liquidGlass(Circle(), interactive: true)
         }.padding(.trailing, 5).padding(.vertical, 3)
+    }
+
+    @ViewBuilder private func bottomArea(scroll: ScrollViewProxy) -> some View {
+        if #available(iOS 26.0, *) {
+            actionRow(scroll: scroll).glassEffect(.regular, in: .capsule)
+                .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 6)
+        } else {
+            VStack(spacing: 0) {
+                Divider()
+                actionRow(scroll: scroll).padding(.leading, 15).padding(.trailing, 7).padding(.vertical, 6)
+            }
+        }
+    }
+
+    private func actionRow(scroll: ScrollViewProxy) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                withAnimation { scroll.scrollTo("discussion", anchor: .top) }
+            } label: {
+                let label = Label("参与讨论…", systemImage: "pencil")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 13).frame(height: 37)
+                if #available(iOS 26.0, *) {
+                    label
+                } else {
+                    label.background(Color.mist, in: .capsule)
+                }
+            }.buttonStyle(.plain).padding(.trailing, 8)
+            IconButton(liked ? "heart.fill" : "heart", liked ? "取消喜欢" : "喜欢", size: 22) { library.like(repo) }
+                .foregroundStyle(liked ? Color.pop : .primary)
+            IconButton(saved ? "bookmark.fill" : "bookmark", saved ? "取消收藏" : "收藏", size: 21) {
+                library.save(repo)
+            }
+            .foregroundStyle(saved ? Color.pop : .primary)
+            IconButton("bubble.left", "查看讨论") {
+                withAnimation { scroll.scrollTo("discussion", anchor: .top) }
+            }
+            share
+        }.sensoryFeedback(.selection, trigger: saved).sensoryFeedback(.selection, trigger: liked)
     }
     private var share: some View {
         ShareLink(item: repo.web, subject: Text(repo.name)) {
@@ -237,7 +257,7 @@ struct ProjectDetail: View {
             var copy = repo
             if let count = copy.stargazers_count { copy.stargazers_count = max(0, count + (previous ? -1 : 1)) }
             fresh = copy
-            library.didChangeStar(copy)
+            library.didChangeStar(copy, starred: starring)
         } catch { starError = error.userMessage }
     }
 }

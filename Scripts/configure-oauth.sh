@@ -8,6 +8,7 @@ identifier="$resources/GitBookOAuthClientID.txt"
 helper="$SRCROOT/.work/preflight/GitBookCredential.app/Contents/MacOS/GitBookCredential"
 : > "$destination"
 : > "$identifier"
+if [[ "${GITBOOK_GUEST_ONLY:-}" == "1" ]]; then exit 0; fi
 if [[ -f "$SRCROOT/.work/oauth-client-id" ]]; then
     id="$(cat "$SRCROOT/.work/oauth-client-id")"
     if [[ ! "$id" =~ ^[a-zA-Z0-9._-]{1,64}$ ]]; then

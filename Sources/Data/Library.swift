@@ -4,6 +4,8 @@ import Observation
 struct LibraryData: Codable {
     var liked: [String] = []
     var saved: [String] = []
+    var starred: [String] = []
+    var hidden: [String] = []
     var followed: [String] = []
     var history: [String] = []
     var notes: [String: String] = [:]
@@ -37,6 +39,31 @@ struct LibraryData: Codable {
     }
     var rememberHistory = true
 
+    enum CodingKeys: String, CodingKey {
+        case liked, saved, starred, hidden, followed, history, notes, records, recentQueries, channels, interests
+        case account, githubFollowing, followingUpdated, rememberHistory
+    }
+    init() {}
+    // 老版本保存的 library.json 没有新增字段，逐个 decodeIfPresent 兜底，避免升级后读不出本机资料。
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        liked = try container.decodeIfPresent([String].self, forKey: .liked) ?? []
+        saved = try container.decodeIfPresent([String].self, forKey: .saved) ?? []
+        starred = try container.decodeIfPresent([String].self, forKey: .starred) ?? []
+        hidden = try container.decodeIfPresent([String].self, forKey: .hidden) ?? []
+        followed = try container.decodeIfPresent([String].self, forKey: .followed) ?? []
+        history = try container.decodeIfPresent([String].self, forKey: .history) ?? []
+        notes = try container.decodeIfPresent([String: String].self, forKey: .notes) ?? [:]
+        records = try container.decodeIfPresent([String: Project].self, forKey: .records) ?? [:]
+        recentQueries = try container.decodeIfPresent([String].self, forKey: .recentQueries) ?? []
+        channels = try container.decodeIfPresent([String].self, forKey: .channels) ?? Story.channels
+        interests = try container.decodeIfPresent([String].self, forKey: .interests) ?? []
+        account = try container.decodeIfPresent(Account.self, forKey: .account)
+        githubFollowing = try container.decodeIfPresent([Account].self, forKey: .githubFollowing)
+        followingUpdated = try container.decodeIfPresent(Date.self, forKey: .followingUpdated)
+        rememberHistory = try container.decodeIfPresent(Bool.self, forKey: .rememberHistory) ?? true
+    }
+
     mutating func update(_ project: Project) {
         if project.stargazers_count != nil || records[project.id] == nil { records[project.id] = project }
     }
@@ -60,12 +87,104 @@ struct LibraryData: Codable {
     }
     func projects(_ ids: [String]) -> [Project] { ids.compactMap { records[$0] ?? Story.lookup[$0]?.project } }
     func follows(_ project: Project) -> Bool { followed.contains(project.author.lowercased()) }
+
+    struct TasteProfile {
+        var tags: [String: Double] = [:]
+        var languages: [String: Double] = [:]
+        var authors: [String: Double] = [:]
+    }
+
+    /// 把显式兴趣与互动行为（喜欢、收藏、GitHub Star、笔记、浏览）换算成标签、语言、作者的偏好权重。
+    func taste() -> TasteProfile {
+        var profile = TasteProfile()
+        for channel in interests {
+            profile.tags[channel, default: 0] += 5
+            if let query = Story.queries[channel], query.hasPrefix("topic:") {
+                profile.tags[String(query.dropFirst("topic:".count)), default: 0] += 2.5
+            }
+        }
+        var weights: [String: Double] = [:]
+        for id in liked { weights[id, default: 0] += 0.55 }
+        for id in saved { weights[id, default: 0] += 0.45 }
+        for id in starred { weights[id, default: 0] += 0.65 }
+        for id in notes.keys { weights[id, default: 0] += 0.4 }
+        for id in history { weights[id, default: 0] += 0.15 }
+        for (id, weight) in weights {
+            guard let project = records[id] ?? Story.lookup[id]?.project else { continue }
+            let tags = project.tags
+            // 标签多的项目摊薄一些，避免一个项目把所有标签都顶上去
+            let value = weight * min(1, 4 / Double(max(tags.count, 1)))
+            for tag in tags { profile.tags[tag, default: 0] += value }
+            if let language = project.language?.lowercased() {
+                profile.languages[language, default: 0] += value
+            }
+            profile.authors[project.author.lowercased(), default: 0] += value
+        }
+        return profile
+    }
+
+    func score(_ project: Project, profile: TasteProfile) -> Double {
+        var score = 0.0
+        if !Set(interests).isDisjoint(with: project.tags) { score += 12 }
+        for tag in project.tags { score += profile.tags[tag, default: 0] }
+        if let language = project.language?.lowercased() {
+            score += min(2, profile.languages[language, default: 0])
+        }
+        score += min(2, profile.authors[project.author.lowercased(), default: 0])
+        if !project.date.isEmpty, let days = ageInDays(project.date) {
+            score += max(0, 1 - max(0, days) / 180) * 1.2
+        }
+        if let stars = project.stargazers_count {
+            score += min(1, log10(Double(max(stars, 0)) + 1) / 5) * 0.8
+        }
+        if history.contains(project.id) { score -= 0.6 }
+        // 固定微扰，分数相近的条目不会永远按同一顺序排列
+        score += Double(project.seed % 1000) / 1000 * 0.25
+        return score
+    }
+
+    private func ageInDays(_ date: String) -> Double? {
+        let parts = date.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        var components = DateComponents()
+        components.year = parts[0]
+        components.month = parts[1]
+        components.day = parts[2]
+        components.timeZone = TimeZone(identifier: "UTC")
+        guard let day = Calendar(identifier: .gregorian).date(from: components) else { return nil }
+        return Date().timeIntervalSince(day) / 86400
+    }
+
+    private func ranked(_ pool: [Project], _ profile: TasteProfile) -> [Project] {
+        pool.sorted { lhs, rhs in
+            let a = score(lhs, profile: profile)
+            let b = score(rhs, profile: profile)
+            return a == b ? lhs.id < rhs.id : a > b
+        }
+    }
+
+    /// 限制单一频道在推荐里的占比，避免整个列表被同一频道刷屏。
+    private func diversify(_ sorted: [Project]) -> [Project] {
+        var pool = sorted
+        var result = [Project]()
+        var counts = [String: Int]()
+        while !pool.isEmpty {
+            let index = pool.firstIndex { counts[$0.tags.first ?? "", default: 0] < 4 } ?? 0
+            let item = pool.remove(at: index)
+            counts[item.tags.first ?? "", default: 0] += 1
+            result.append(item)
+        }
+        return result
+    }
+
     func suggestions(_ channel: String) -> [Project] {
-        let pool = Story.projects
-        if channel != "推荐" { return pool.filter { $0.tags.contains(channel) } }
-        guard !interests.isEmpty else { return pool }
-        let preferred = pool.filter { !Set($0.tags).isDisjoint(with: interests) }
-        return (preferred + pool).distinct()
+        let pool = Story.projects.filter { !hidden.contains($0.id) }
+        let profile = taste()
+        if channel != "推荐" { return ranked(pool.filter { $0.tags.contains(channel) }, profile) }
+        guard !interests.isEmpty || !liked.isEmpty || !saved.isEmpty || !starred.isEmpty || !notes.isEmpty
+            || !history.isEmpty
+        else { return pool }
+        return diversify(ranked(pool, profile))
     }
 }
 
@@ -80,9 +199,21 @@ final class Library {
     private let file: URL
     private var readFailed = false
     private(set) var changesID = UUID()
-    func didChangeStar(_ project: Project) {
+    func didChangeStar(_ project: Project, starred: Bool? = nil) {
         changesID = UUID()
-        edit { $0.update(project) }
+        edit { data in
+            data.update(project)
+            if let starred {
+                data.starred.removeAll { $0 == project.id }
+                if starred { data.starred = Array(([project.id] + data.starred).unique().prefix(200)) }
+            }
+        }
+    }
+    func uninterested(_ project: Project) {
+        edit { data in
+            data.hidden.removeAll { $0 == project.id }
+            data.hidden = Array(([project.id] + data.hidden).prefix(200))
+        }
     }
     init(
         file: URL? = nil,

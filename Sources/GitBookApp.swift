@@ -87,16 +87,13 @@ struct RootView: View {
     @State private var reset = UUID()
     var body: some View {
         NavigationStack(path: $path) {
-            VStack(spacing: 0) {
-                ZStack {
-                    ForEach(SectionTab.allCases.filter { opened.contains($0) }, id: \.self) { item in
-                        page(item).opacity(tab == item ? 1 : 0).allowsHitTesting(tab == item)
-                            .accessibilityHidden(tab != item)
-                    }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                Divider()
-                bottom
-            }
+            ZStack {
+                ForEach(SectionTab.allCases.filter { opened.contains($0) }, id: \.self) { item in
+                    page(item).opacity(tab == item ? 1 : 0).allowsHitTesting(tab == item)
+                        .accessibilityHidden(tab != item)
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottomArea }
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Project.self) { project in ProjectDetail(original: project) }
             .navigationDestination(for: Screen.self) { screen in
@@ -149,6 +146,18 @@ struct RootView: View {
         }
     }
 
+    @ViewBuilder private var bottomArea: some View {
+        if #available(iOS 26.0, *) {
+            bottom.glassEffect(.regular, in: .capsule)
+                .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 4)
+        } else {
+            VStack(spacing: 0) {
+                Divider()
+                bottom.padding(.horizontal, 3).background(Color.paper)
+            }
+        }
+    }
+
     private var bottom: some View {
         HStack(spacing: 0) {
             ForEach(SectionTab.allCases, id: \.self) { item in
@@ -179,7 +188,7 @@ struct RootView: View {
                 }.buttonStyle(Press()).accessibilityLabel(item.rawValue)
                     .accessibilityAddTraits(item == tab ? .isSelected : [])
             }
-        }.padding(.horizontal, 3).background(Color.paper).sensoryFeedback(.selection, trigger: tab)
+        }.sensoryFeedback(.selection, trigger: tab)
     }
 }
 
@@ -196,6 +205,7 @@ struct PageBar<Title: View>: View {
             } label: {
                 Image(systemName: "line.3.horizontal").font(.system(size: 21, weight: .semibold)).frame(
                     width: 44, height: 44)
+                .liquidGlass(Circle(), interactive: true)
             }.accessibilityLabel("菜单")
             Spacer()
             title()
@@ -203,6 +213,7 @@ struct PageBar<Title: View>: View {
             NavigationLink(value: Screen.search("")) {
                 Image(systemName: "magnifyingglass").font(.system(size: 21, weight: .semibold)).frame(
                     width: 44, height: 44)
+                .liquidGlass(Circle(), interactive: true)
             }.accessibilityLabel("搜索")
         }.padding(.horizontal, 6).foregroundStyle(Color.primary).frame(minHeight: 46)
     }

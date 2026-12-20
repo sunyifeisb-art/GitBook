@@ -188,7 +188,8 @@ struct Interests: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("选中感兴趣的频道，相关项目会优先出现在推荐里。").font(.subheadline).foregroundStyle(.secondary)
+                Text("选中感兴趣的频道后，推荐会优先展示这些方向。喜欢、收藏、GitHub Star、笔记和浏览记录也会参与排序：同类的项目越看越多，看过的会往后排。")
+                    .font(.subheadline).foregroundStyle(.secondary)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 12)], spacing: 14) {
                     ForEach(Story.channels, id: \.self) { item in
                         let selected = library.data.interests.contains(item)
@@ -219,6 +220,26 @@ struct Interests: View {
                     }
                 }
                 .font(.subheadline)
+                if !library.data.hidden.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("已减少推荐").font(.headline)
+                        Text("在项目卡片上长按并选择「不感兴趣」的项目会出现在这里，恢复后重新参与推荐。")
+                            .font(.caption).foregroundStyle(.secondary)
+                        ForEach(library.data.projects(library.data.hidden)) { project in
+                            HStack(spacing: 8) {
+                                Avatar(project: project, size: 28)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(project.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text(project.author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                Button("恢复") {
+                                    library.edit { $0.hidden.removeAll { $0 == project.id } }
+                                }.font(.footnote.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Color.pop)
+                            }
+                        }
+                    }
+                }
             }.padding(20)
         }.navigationTitle("兴趣频道").navigationBarTitleDisplayMode(.inline)
     }

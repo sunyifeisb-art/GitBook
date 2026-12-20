@@ -24,14 +24,22 @@ struct Home: View {
     @State private var showInterests = false
     private var selection: String { key + "|" + library.data.interests.joined(separator: "|") }
     private var items: [Project] {
+        let list: [Project]
         switch mode {
         case "最新":
-            if !results.items.isEmpty { return results.items }
-            guard results.receivedFirstPage else { return [] }
-            return Story.projects.filter { topic == "推荐" || $0.tags.contains(topic) }.sorted { $0.date > $1.date }
+            if !results.items.isEmpty {
+                list = results.items
+            } else if results.receivedFirstPage {
+                list = Story.projects.filter { topic == "推荐" || $0.tags.contains(topic) }.sorted {
+                    $0.date > $1.date
+                }
+            } else {
+                list = []
+            }
         default:
-            return ((shuffled ?? library.data.suggestions(topic)) + results.items).distinct()
+            list = ((shuffled ?? library.data.suggestions(topic)) + results.items).distinct()
         }
+        return list.filter { !library.data.hidden.contains($0.id) }
     }
 
     var body: some View {
@@ -101,6 +109,7 @@ struct Home: View {
                             guard !Task.isCancelled else { return }
                             await reload()
                         }
+                        .task { await autoRefresh() }
                         .id(key)
                 }
             }
@@ -143,14 +152,33 @@ struct Home: View {
 
     private func reload(refresh: Bool = false) async {
         shuffled = refresh ? library.data.suggestions(topic).shuffled() : nil
-        let filter = Story.queries[topic].map { $0 + " " } ?? ""
         let isLatest = mode == "最新"
+        let fresh = Date.now.addingTimeInterval(-7 * 86400).ISO8601Format().prefix(10)
         let recent = Date.now.addingTimeInterval(-30 * 86400).ISO8601Format().prefix(10)
+        var filter = Story.queries[topic].map { $0 + " " } ?? ""
+        if !isLatest, topic == "推荐", let interest = library.data.interests.first,
+            let query = Story.queries[interest]
+        {
+            // 推荐流借助第一个兴趣频道扩大实时内容源，本地再按完整偏好画像排序。
+            filter = query + " "
+        }
         let query =
-            filter + (isLatest ? "created:>\(recent) stars:>10 archived:false" : "stars:>500 archived:false")
+            filter
+            + (isLatest
+                ? "created:>\(recent) stars:>10 archived:false"
+                : "stars:>300 archived:false pushed:>\(fresh)")
         await results.start(
-            query, sort: isLatest ? "updated" : "stars",
+            query, sort: "updated",
             immediately: isLatest || refresh || library.data.suggestions(topic).count < 5, keepPosition: !refresh)
+    }
+
+    /// 每 5 分钟检查一次：未到 600 秒缓存期时直接跳过，到点后拉取首页并与当前列表比对，有新项目时显示顶部提示。
+    private func autoRefresh() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(300))
+            guard !Task.isCancelled else { return }
+            await reload()
+        }
     }
 }
 
